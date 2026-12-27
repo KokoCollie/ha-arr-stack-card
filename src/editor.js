@@ -103,6 +103,13 @@ const EDITOR_CSS = `
         .cat-item.dragging { opacity: 0.4; }
         .cat-label { flex: 1; font-size: 13px; }
         .cat-disabled .cat-label { opacity: 0.45; }
+        .cat-act {
+          flex-shrink: 0; width: 32px; height: 32px; padding: 0; border: none; border-radius: 8px; cursor: pointer;
+          display: flex; align-items: center; justify-content: center;
+          background: none; color: var(--primary-text-color); --mdc-icon-size: 20px;
+        }
+        .cat-act:disabled { opacity: 0.25; cursor: default; }
+        .cat-sub { font-size: 12px; font-weight: 600; margin: 14px 0 6px; color: var(--primary-text-color); }
 `;
 
 class ArrStackCardEditor extends HTMLElement {
@@ -202,7 +209,7 @@ class ArrStackCardEditor extends HTMLElement {
     const pagesNav = this._cfg('discover', 'mobileLayout', 'pages') === 'pages' || this._cfg('discover', 'tabletLayout', 'pages') === 'pages';
     // One-click's own settings show while it is on (the old movie-only key counts)
     // The panels' groups fold like the Appearance tab's; the first of each starts open
-    this._rpOpen = this._rpOpen || new Set(['rp.layout', 'lp.downloads']);
+    this._rpOpen = this._rpOpen || new Set(['rp.layout', 'rp.categories', 'rp.trailers', 'lp.downloads']);
     const oneClick = !!(this._cfg('discover','oneClickRequest',false) || this._cfg('discover','oneClickMovieRequest',false));
 
     this.shadowRoot.innerHTML = `
@@ -257,6 +264,11 @@ ${EDITOR_CSS}
             </label>
           </div>
           ${this._val('swap_sides', false) && pagesNav ? `<div class="hint">Media panel is taller — set Sticky nav offset to ~2000 for the nav to appear immediately on mobile.</div>` : ''}` : ''}
+          <div class="row">
+            <span class="row-label">Card height (px)</span>
+            <input type="number" data-key="card_height" data-auto value="${this._val('card_height', 0) || ''}" min="0" max="4000" step="5" placeholder="Auto"/>
+          </div>
+          <div class="hint">Empty lets the card grow with what it shows. With a height the downloads and the categories scroll inside it, and the page buttons stay in place at the bottom. For screens wider than 900 px, where the panels stand side by side.</div>
           ${pagesNav ? `<div class="row">
             <span class="row-label">Sticky nav offset (px)</span>
             <input type="number" data-key="sticky_nav_offset" value="${this._val('sticky_nav_offset', 100)}" min="0" max="500" step="10"/>
@@ -411,12 +423,26 @@ ${EDITOR_CSS}
             <span class="row-label">Rows on a page</span>
             <input type="number" data-group="discover" data-key="categoriesCount" value="${this._cfg('discover','categoriesCount',3)}" min="2" max="10"/>
           </div>
-          <div class="hint">Categories shown at once, the search field counting as one of them. A phone set to Shelves or List scrolls instead and leaves this aside.</div>
+          <div class="hint">Categories shown at once, the search field counting as one of them: more rows make fewer pages. Pick which categories there are under Categories, below. A phone set to Shelves or List scrolls instead and leaves this aside.</div>
           <div class="row">
             <span class="row-label">Posters in a row</span>
             <input type="number" data-group="discover" data-key="itemsPerCategory" value="${this._cfg('discover','itemsPerCategory',4)}" min="2" max="10"/>
           </div>
           <div class="hint">Also the columns of the search results and of See More, except on a phone. Pages layout only: a shelf holds up to 20 posters you swipe through.</div>
+          <div class="row">
+            <span class="row-label">Poster height (px)</span>
+            <input type="number" data-group="discover" data-key="posterHeight" data-auto value="${this._cfg('discover','posterHeight',0) || ''}" min="0" max="800" step="5" placeholder="Auto"/>
+          </div>
+          <div class="hint">Empty fills the panel's width. A height makes the posters of every category smaller, so more rows fit on the screen. They never outgrow the panel: for taller ones put fewer in a row. Pages layout, and a tablet's Shelves beside the downloads.</div>
+          <div class="row">
+            <span class="row-label">Space between categories (px)</span>
+            <input type="number" data-group="styles" data-key="sectionGap" data-opt value="${this._config.styles?.sectionGap ?? ''}" min="0" max="200" placeholder="8"/>
+          </div>
+          <div class="row">
+            <span class="row-label">Space under the search bar (px)</span>
+            <input type="number" data-group="discover" data-key="searchGap" data-opt value="${this._config.discover?.searchGap ?? ''}" min="0" max="200" placeholder="3"/>
+          </div>
+          <div class="hint">With a set card height, these fill the room left above the page buttons.</div>
           <div class="row">
             <span class="row-label">See More on page</span>
             <input type="number" data-group="discover" data-key="showMoreOnPage" value="${this._cfg('discover','showMoreOnPage',3)}" min="1" max="50"/>
@@ -467,6 +493,16 @@ ${EDITOR_CSS}
             <label class="toggle"><input type="checkbox" data-group="discover" data-key="dockFade" ${this._cfg('discover','dockFade',true) !== false ? 'checked' : ''}><span class="toggle-slider"></span></label>
           </div>
           <div class="hint">With a bar fixed along the bottom of the screen (Bubble Card's buttons), lists, covers and trailers fade out under it, and by day a light band stays there. Turn it off for an opaque bar, which hides what runs under it anyway.</div>
+        </div></details>
+
+        <!-- Trailers -->
+        <details class="st-group" data-st-group="rp.trailers"${this._rpOpen.has('rp.trailers') ? ' open' : ''}>
+          <summary>Movie and show pop-up</summary><div class="st-body">
+          <div class="row">
+            <span class="row-label">Show the trailer</span>
+            <label class="toggle"><input type="checkbox" data-group="trailer" data-key="enabled" ${(this._config.trailer?.enabled ?? !!this._config.trailer?.script) ? 'checked' : ''}><span class="toggle-slider"></span></label>
+          </div>
+          <div class="hint">Off hides the trailer in the pop-up of a movie or a show. Its button opens YouTube, which takes a tablet away from the dashboard.</div>
         </div></details>
 
         <!-- Search -->
@@ -641,25 +677,7 @@ ${EDITOR_CSS}
         <!-- Categories -->
         <details class="st-group" data-st-group="rp.categories"${this._rpOpen.has('rp.categories') ? ' open' : ''}>
           <summary>Categories</summary><div class="st-body">
-          <div class="hint" style="margin-bottom:8px">Drag to reorder · toggle to show/hide.</div>
-          <div class="cat-list">
-            ${this._getCats().filter(c => {
-                if (!this._hass?.user?.is_admin && ['tautulli','jellystat','tracearr','activity','prowlarr','maintainerr'].includes(c.id)) return false;
-                if (c.id === 'prowlarr' && this._caps !== null && !this._caps?.prowlarr) return false;
-                if (c.id === 'tracearr' && this._caps !== null && !this._caps?.tracearr) return false;
-                if (c.id === 'maintainerr' && this._caps !== null && !this._caps?.maintainerr) return false;
-                return true;
-              }).map(c => `
-              <div class="cat-item${c.enabled === false ? ' cat-disabled' : ''}" draggable="true" data-cat-id="${c.id}">
-                <ha-icon icon="mdi:drag-vertical" style="--mdc-icon-size:18px;color:var(--secondary-text-color,#9e9e9e);flex-shrink:0;cursor:grab"></ha-icon>
-                <span class="cat-label">${this._catLabel(c.id)}</span>
-                <label class="toggle">
-                  <input type="checkbox" data-cat-toggle="${c.id}" ${c.enabled !== false ? 'checked' : ''}>
-                  <span class="toggle-slider"></span>
-                </label>
-              </div>
-            `).join('')}
-          </div>
+          ${this._catListHtml()}
         </div></details>
       </div>
 
@@ -742,6 +760,47 @@ ${EDITOR_CSS}
     if (this._activeTab === 'users' && !this._haUsers) this._loadUserMapData();
   }
 
+  // The categories on the card, in their order, and under them the ones to add
+  _catListHtml() {
+    const admin = ['tautulli', 'jellystat', 'tracearr', 'activity', 'prowlarr', 'maintainerr'];
+    const cats = this._getCats().filter(c => {
+      if (!this._hass?.user?.is_admin && admin.includes(c.id)) return false;
+      if (['prowlarr', 'tracearr', 'maintainerr'].includes(c.id) && this._caps !== null && !this._caps?.[c.id]) return false;
+      return true;
+    });
+    const act = (c, what, icon, title, off) => `<button class="cat-act" data-cat-act="${c.id}" data-act="${what}" title="${title}" aria-label="${title}: ${this._catLabel(c.id)}"${off ? ' disabled' : ''}><ha-icon icon="mdi:${icon}"></ha-icon></button>`;
+    // Switched on, but its service is not in the integration: the card has
+    // nothing to draw it from
+    const from = { tautulli: 'Tautulli', jellystat: 'Jellystat' };
+    const known = !!this._caps && Object.keys(this._caps).length > 0;
+    const needs = id => (from[id] && known && !this._caps[id]
+      ? `<div class="hint" style="margin:2px 0 0">Not shown: ${from[id]} is not set up in the Arr Stack integration.</div>` : '');
+    const on  = cats.filter(c => c.enabled !== false);
+    const off = cats.filter(c => c.enabled === false);
+    return `
+          <div class="hint" style="margin-bottom:8px">On the card, from the first page on. Move one with the arrows or by dragging it.</div>
+          <div class="cat-list">
+            ${on.map((c, i) => `
+              <div class="cat-item" draggable="true" data-cat-id="${c.id}">
+                <ha-icon icon="mdi:drag-vertical" style="--mdc-icon-size:18px;color:var(--secondary-text-color,#9e9e9e);flex-shrink:0;cursor:grab"></ha-icon>
+                <span class="cat-label">${this._catLabel(c.id)}${needs(c.id)}</span>
+                ${act(c, 'up', 'chevron-up', 'Move up', i === 0)}
+                ${act(c, 'down', 'chevron-down', 'Move down', i === on.length - 1)}
+                ${act(c, 'remove', 'close', 'Remove')}
+              </div>`).join('')}
+          </div>
+          ${off.length ? `<div class="cat-sub">Add a category</div>
+          <div class="cat-list">
+            ${off.map(c => `
+              <div class="cat-item cat-disabled">
+                <span class="cat-label">${this._catLabel(c.id)}</span>
+                ${act(c, 'add', 'plus', 'Add')}
+              </div>`).join('')}
+          </div>` : ''}`;
+  }
+
+  // What the card itself shows while no categories are saved (render/right.js
+  // DEFAULT_CATS): switched off here, a category stood on the card anyway
   _defaultCats() {
     return [
       { id: 'recentlyAdded',     enabled: true  },
@@ -750,15 +809,15 @@ ${EDITOR_CSS}
       { id: 'tvUpcoming',        enabled: true  },
       { id: 'trending',          enabled: true  },
       { id: 'popular',           enabled: true  },
-      { id: 'recommendations',   enabled: false },
+      { id: 'recommendations',   enabled: true  },
       { id: 'calendar',          enabled: true  },
       { id: 'streams',           enabled: false },
-      { id: 'tautulli',          enabled: false },
-      { id: 'jellystat',         enabled: false },
-      { id: 'tracearr',          enabled: false },
-      { id: 'activity',          enabled: false },
-      { id: 'prowlarr',          enabled: false },
-      { id: 'maintainerr',      enabled: false },
+      { id: 'tautulli',          enabled: true  },
+      { id: 'jellystat',         enabled: true  },
+      { id: 'tracearr',          enabled: true  },
+      { id: 'activity',          enabled: true  },
+      { id: 'prowlarr',          enabled: true  },
+      { id: 'maintainerr',      enabled: true  },
       { id: 'library',           enabled: true  },
     ];
   }
@@ -788,7 +847,8 @@ ${EDITOR_CSS}
     // were there, Trakt being the one more people run.
     const saved = this._mergeRecCats(this._config.categories.filter(c => c.id !== 'music'));
     const savedIds = new Set(saved.map(c => c.id));
-    const missing  = this._defaultCats().filter(c => !savedIds.has(c.id));
+    // The card draws only what a saved list names
+    const missing  = this._defaultCats().filter(c => !savedIds.has(c.id)).map(c => ({ ...c, enabled: false }));
     return [...saved, ...missing];
   }
 
@@ -893,16 +953,21 @@ ${EDITOR_CSS}
       el.addEventListener('change', () => this._update({ [el.dataset.key]: el.value }));
     });
 
+    // An emptied field that has an "automatic" (data-auto) goes back to it
+    const num = el => { const n = parseInt(el.value); return isNaN(n) && el.hasAttribute('data-auto') ? 0 : n; };
     // Top-level number inputs
     this.shadowRoot.querySelectorAll('input[type="number"][data-key]').forEach(el => {
-      el.addEventListener('change', () => this._update({ [el.dataset.key]: parseInt(el.value) }));
+      el.addEventListener('change', () => this._update({ [el.dataset.key]: num(el) }));
     });
 
     // Grouped number inputs
     this.shadowRoot.querySelectorAll('input[type="number"][data-group]').forEach(el => {
       el.addEventListener('change', () => {
         const existing = this._config[el.dataset.group] || {};
-        this._update({ [el.dataset.group]: { ...existing, [el.dataset.key]: parseInt(el.value) } });
+        const next = { ...existing, [el.dataset.key]: num(el) };
+        // Emptied, one with a default of its own (data-opt) is not saved at all
+        if (el.hasAttribute('data-opt') && isNaN(parseInt(el.value))) delete next[el.dataset.key];
+        this._update({ [el.dataset.group]: next });
       });
     });
 
@@ -1043,19 +1108,35 @@ ${EDITOR_CSS}
       });
     });
 
-    // Category checkboxes
-    this.shadowRoot.querySelectorAll('input[data-cat-toggle]').forEach(el => {
-      el.addEventListener('change', () => {
-        const cats = this._getCats().map(c =>
-          c.id === el.dataset.catToggle ? { ...c, enabled: el.checked } : c
-        );
+    // Categories: up and down (a touch screen has no dragging), remove, add
+    this.shadowRoot.querySelectorAll('button[data-cat-act]').forEach(el => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.catAct, act = el.dataset.act;
+        let cats = [...this._getCats()];
+        const at = cats.findIndex(c => c.id === id);
+        if (at < 0) return;
+        if (act === 'remove') cats[at] = { ...cats[at], enabled: false };
+        else if (act === 'add') {
+          // Added under the ones on the card
+          const [c] = cats.splice(at, 1);
+          const last = cats.reduce((k, x, i) => (x.enabled !== false ? i : k), -1);
+          cats.splice(last + 1, 0, { ...c, enabled: true });
+        } else {
+          // Past its neighbour in the list as shown, not one that is hidden
+          const rows = [...this.shadowRoot.querySelectorAll('[data-cat-id]')].map(r => r.dataset.catId);
+          const other = rows[rows.indexOf(id) + (act === 'up' ? -1 : 1)];
+          const to = cats.findIndex(c => c.id === other);
+          if (to < 0) return;
+          [cats[at], cats[to]] = [cats[to], cats[at]];
+        }
         this._update({ categories: cats });
+        this._render();
       });
     });
 
     // Category drag-and-drop
     let dragId = null;
-    this.shadowRoot.querySelectorAll('.cat-item').forEach(el => {
+    this.shadowRoot.querySelectorAll('.cat-item[data-cat-id]').forEach(el => {
       el.addEventListener('dragstart', e => {
         dragId = el.dataset.catId;
         el.classList.add('dragging');

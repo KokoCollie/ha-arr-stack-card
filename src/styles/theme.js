@@ -1,4 +1,4 @@
-import { styleDeclarations } from './tokens.js';
+import { STYLE_PRESETS, styleDeclarations } from './tokens.js';
 
 class _ThemeMethods {
 
@@ -27,6 +27,80 @@ class _ThemeMethods {
     const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
     if (m) return `${m[1]}, ${m[2]}, ${m[3]}`;
     return null;
+  }
+
+  // The "Home Assistant theme" preset: the theme's colours as they come out on
+  // the page. Home Assistant writes the --rgb-* triplets only for colours a
+  // theme gives as hex; one that gives rgba() or a var() (Frosted Glass) left
+  // the triplets of the default theme standing, and the card drew near-black
+  // text on dark glass. So the colours themselves are read, whatever their
+  // form. null for a colour the theme does not have: the preset's own stands.
+  _haColors() {
+    if (!this.isConnected || !this.shadowRoot) return {};
+    const host = getComputedStyle(this);
+    const probe = document.createElement('span');
+    probe.style.display = 'none';
+    this.shadowRoot.appendChild(probe);
+    const read = name => {
+      if (!host.getPropertyValue(name).trim()) return null;
+      probe.style.color = `var(${name})`;
+      const v = getComputedStyle(probe).color;
+      // color-mix() comes out as color(srgb r g b / a), each from 0 to 1
+      const m = v.match(/^color\(srgb\s+([\d.e-]+)\s+([\d.e-]+)\s+([\d.e-]+)/);
+      if (m) return [m[1], m[2], m[3]].map(n => Math.round(Math.max(0, Math.min(1, +n)) * 255)).join(', ');
+      return this._parseColorRgb(v);
+    };
+    const text = read('--primary-text-color');
+    const out = {
+      text, fill: text, line: text, dot: text,
+      accent:  read('--primary-color'),
+      success: read('--success-color'),
+      warning: read('--warning-color'),
+      error:   read('--error-color'),
+      info:    read('--info-color'),
+    };
+    probe.remove();
+    for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+    return out;
+  }
+
+  // styles: with the theme's colours laid under what the user set
+  _haStyles(cfg) {
+    const ha = this._haColors();
+    this._haSeen = JSON.stringify(ha);
+    const { text } = ha;
+    // The theme's own dialogs where it styles them: a glass theme's cards are
+    // clear, and a window that clear had the page showing through it. Kept
+    // here, not in the preset (tokens.js): every window's file carries a copy
+    // of the presets, and would change with them.
+    const surface = `var(--ha-dialog-surface-background, ${STYLE_PRESETS.ha.modal.header})`;
+    const modal = {
+      background: surface,
+      header:     surface,
+      blur:       'var(--ha-dialog-surface-backdrop-filter, blur(35px) saturate(100%))',
+      overlay:    'var(--mdc-dialog-scrim-color, rgba(var(--_shade, 0, 0, 0), 0.6))',
+      ...(text ? { text, fill: text, line: text } : {}),
+    };
+    return { ...ha, ...cfg, modal: { ...modal, ...cfg.modal }, modalDay: { ...modal, ...cfg.modalDay } };
+  }
+
+  // Read again after the theme may have changed: on the next frame, when Home
+  // Assistant has put it on the page, and once more for a view's own theme or
+  // a card-mod one, which arrive later. Nothing is redrawn for the same colours.
+  _haThemeSync() {
+    if (this._config?.styles?.preset !== 'ha') return;
+    const sync = () => {
+      if (!this.isConnected || this._config?.styles?.preset !== 'ha') return;
+      if (JSON.stringify(this._haColors()) !== this._haSeen) this._applyTheme();
+    };
+    requestAnimationFrame(sync);
+    clearTimeout(this._haSyncT);
+    this._haSyncT = setTimeout(sync, 600);
+  }
+
+  // The card's set height in px (card_height); 0 = as tall as what it shows
+  get _cardHeight() {
+    return Math.max(0, parseInt(this._config?.card_height, 10) || 0);
   }
 
   // Inject theme CSS custom properties derived from config into shadow DOM
@@ -83,7 +157,7 @@ class _ThemeMethods {
     // The design tokens by name, and the preset they start from. Written after
     // the old keys, so where both set one token the new key wins.
     this._lookNightWas = this._lookNight;
-    const { decls, bad } = styleDeclarations(cfg, { dark: this._lookNightWas });
+    const { decls, bad } = styleDeclarations(cfg.preset === 'ha' ? this._haStyles(cfg) : cfg, { dark: this._lookNightWas });
     props.push(...decls);
     const badKey = bad.join(', ');
     if (badKey && badKey !== this._styleWarned) {
@@ -93,7 +167,40 @@ class _ThemeMethods {
     // Posters a row in a phone's full-screen lists (discover.mobileColumns)
     if (this._mobCols !== 3) props.push(`--arr-mob-cols: ${this._mobCols};`);
     if (this._tabCols) props.push(`--arr-tab-grid: repeat(${this._tabCols}, minmax(0, 1fr));`);
+    // A fixed card height (card_height), side by side only (styles:
+    // fixed-height). The zoom of the UI scale enlarges the body's lengths too.
+    const cardH = this._cardHeight;
+    try { this.toggleAttribute('fixed-height', cardH > 0); } catch { /* not on a page */ }
+    if (cardH > 0) props.push(`--arr-card-height: ${Math.round(cardH / (parseFloat(cfg.uiScale) || 1))}px;`);
+    // The statistics' tiles beside posters of a set height (_posterCap)
+    const perRow = this._postersInRow;
+    const tileCap = this._posterCap(perRow);
+    if (tileCap) rules.push(`:host .col-right .tl-row { ${tileCap} }`);
+    // The rows of four tiles (Activity, Prowlarr, the statistics, the Library)
+    // stand as tall as the rows of posters, however many of those there are
+    const page = ':host .col-right .rp-sections:not(.mob-shelves):not(.mob-list)';
+    rules.push(`@media (min-width: 601px) {
+      ${page} :is(.tl-row, .mgrid:has(> .lib-tile-card)) { container-type: inline-size; }
+      ${page} :is(.tl-row > *, .mgrid > .lib-tile-card) { aspect-ratio: auto; min-width: 0; height: calc((100cqw - ${(perRow - 1) * 7}px) / ${perRow} * 1.5); }
+      ${page} .mgrid > .lib-tile-card > .lib-tile-grid { aspect-ratio: auto; height: 100%; }
+    }`);
+    // The room under the search field (discover.searchGap)
+    const searchGap = parseInt(this._cfgGet('discover', 'searchGap', ''), 10);
+    if (searchGap >= 0) props.push(`--arr-search-gap: ${searchGap}px;`);
     if (props.length) rules.push(`:host { ${props.join(' ')} }`);
+
+    // The buttons over a detail's picture stand on a dark capsule whatever the
+    // theme: a light theme's dark text vanished there. Light, as on a poster.
+    if (cfg.preset === 'ha') {
+      rules.push(':host .popup-overlay .pp-hero-pill :is(.is-open-btn, .remove-lib-btn, .is-collapse-btn):not(.active) { color: var(--arr-modal-nav-text, rgb(var(--arr-poster-text-rgb, 255, 255, 255))); }');
+    }
+
+    // In the windows the theme's own secondary text, at its own strength: the
+    // card's fractions of the text colour are drawn for its own dark glass
+    if (cfg.preset === 'ha' && !['text', 'textSecondary', 'textMuted'].some(k => cfg.modal?.[k] || cfg.modalDay?.[k]) && !legacyModal.length) {
+      const sec = 'var(--secondary-text-color, rgba(var(--arr-modal-text-rgb, 255, 255, 255), 0.7))';
+      rules.push(`:host .popup-overlay.popup-overlay { --is-text-sec: ${sec}; --is-text-body: ${sec}; --is-text-muted: ${sec}; --is-text-label: ${sec}; }`);
+    }
 
     const mci = c('modalCloseButtonIconColor');
     if (mci) rules.push(`.popup-close { color: rgba(${mci}, 1) !important; }`);

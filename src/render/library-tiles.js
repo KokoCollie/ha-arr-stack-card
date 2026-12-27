@@ -21,8 +21,10 @@ class _LibraryTilesMethods {
         ]).join('');
 
     const cols = 4;
+    // As wide a row as the posters', and as tall (styles/theme.js)
+    const perRow = this._postersInRow;
     // On shelves the tiles are a shelf too, as tall as the posters
-    const grid = `<div class="mgrid${this._mobFlow ? ' shelf' : ''}" style="grid-template-columns:repeat(${cols},1fr)">${tiles}</div>`;
+    const grid = `<div class="mgrid${this._mobFlow ? ' shelf' : ''}" style="grid-template-columns:repeat(${cols},1fr)${!this._mobFlow && this._posterCap(perRow) ? `;${this._posterCap(perRow)}` : ''}">${tiles}</div>`;
 
     return `
       <div class="sec-card has-gradient" style="${this._sectionStyle()}">

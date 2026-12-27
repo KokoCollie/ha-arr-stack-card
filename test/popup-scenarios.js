@@ -54,6 +54,7 @@ export const SCENARIOS = {
 export function renderScenario(name) {
   const { popup, setup } = SCENARIOS[name];
   const card = makeCard();
+  card._config = { ...card._config, trailer: { enabled: true } };
   card._hass = { ...card._hass, config: { country: 'US' } };
   setup?.(card);
   card._popup = structuredClone(popup);

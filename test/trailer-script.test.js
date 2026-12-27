@@ -30,8 +30,17 @@ function card(trailer, popup = MOVIE, callService) {
 const S = 'script.play_trailer';
 const texts = doc => [...doc.querySelectorAll('.popup-yt-thumb .popup-yt-btn')].map(b => b.textContent.trim());
 
+test('no trailer unless it is asked for', () => {
+  for (const cfg of [undefined, {}, { name: 'Kitchen' }, { enabled: false }, { enabled: false, script: S }]) {
+    for (const popup of [MOVIE, { ...MOVIE, _infoOnly: true }]) {
+      const doc = card(cfg, popup).draw();
+      assert.equal(doc.querySelectorAll('.popup-yt-thumb, .pp-bd-trailer, a[href*="youtube.com"]').length, 0);
+    }
+  }
+});
+
 test('without a script the block is the YouTube link and nothing else', () => {
-  for (const cfg of [undefined, {}, { name: 'Kitchen', show: 'display' }]) {
+  for (const cfg of [{ enabled: true }, { enabled: true, name: 'Kitchen', show: 'display' }]) {
     const doc = card(cfg).draw();
     assert.equal(doc.querySelectorAll('[data-action="trailer-play-on"]').length, 0);
     assert.equal(doc.querySelector('a.popup-yt-thumb').href, 'https://www.youtube.com/watch?v=abc-123');

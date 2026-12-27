@@ -177,6 +177,22 @@ class _SectionMethods {
     return Math.max(2, Math.min(10, parseInt(this._cfgGet('discover', 'itemsPerCategory', 4)) || 4));
   }
 
+  // The posters' height on the category rows (discover.posterHeight), in px;
+  // 0 lets them fill the column's width. Posters keep their 2:3, so a row of n
+  // is held to the width n of that height take, centred. Only ever smaller
+  // than the column allows: taller posters want fewer in a row.
+  _posterCap(n, gap = 7) {
+    const h = parseInt(this._cfgGet('discover', 'posterHeight', 0), 10) || 0;
+    if (h <= 0) return '';
+    const w = Math.max(60, h) * 2 / 3;
+    return `max-width:${Math.round(n * w + (n - 1) * gap)}px;margin-inline:auto;`;
+  }
+
+  // Posters in a row of the Pages layout
+  get _postersInRow() {
+    return Math.max(2, Math.min(10, parseInt(this._cfgGet('discover', 'itemsPerCategory', 4), 10) || 4));
+  }
+
   // Returns items per page for a given section (respects YAML config)
   _perPage(section) {
     if (section === 'qbit')    return parseInt(this._cfgGet('downloads', 'torrentItems', 3)) || 3;
@@ -259,9 +275,9 @@ _sectionOverlayHtmlSingle(app, o = 0.4) {
     const page       = this._pages[section] || 0;
     const totalPages = Math.ceil(items.length / perPage);
     const pageItems  = items.slice(page * perPage, page * perPage + perPage);
-    const dir        = this._pageDir[section] || '';
-    const animClass  = dir === 'next' ? 'anim-next' : dir === 'prev' ? 'anim-prev' : '';
-    const grid       = `<div class="mgrid ${animClass}" style="grid-template-columns:repeat(${perPage},1fr)">${pageItems.map(it => renderFn(it)).join('')}</div>`;
+    // data-pg: another page is another grid. Kept and its posters swapped, the
+    // old ones stood in it until the new had loaded, sliding in themselves
+    const grid       = `<div class="mgrid" data-pg="${page}" style="grid-template-columns:repeat(${perPage},1fr)${section !== 'pending' && this._posterCap(perPage) ? `;${this._posterCap(perPage)}` : ''}">${pageItems.map(it => renderFn(it)).join('')}</div>`;
 
     if (totalPages <= 1) {
       // Placeholder tlačítka zachovají stejné odsazení jako multi-page sekce
@@ -324,9 +340,7 @@ _sectionOverlayHtmlSingle(app, o = 0.4) {
     const page       = this._pages[section] || 0;
     const totalPages = Math.ceil(items.length / perPage);
     const pageItems  = items.slice(page * perPage, page * perPage + perPage);
-    const dir        = this._pageDir[section] || '';
-    const animClass  = dir === 'next' ? 'anim-next' : dir === 'prev' ? 'anim-prev' : '';
-    const list       = `<div class="dl-list ${animClass}">${pageItems.map(it => renderFn(it)).join('')}</div>`;
+    const list       = `<div class="dl-list" data-pg="${page}">${pageItems.map(it => renderFn(it)).join('')}</div>`;
 
     if (totalPages <= 1) {
       return innerClass ? `<div class="${innerClass} dc-no-chev">${overlayHtml}${list}</div>` : list;

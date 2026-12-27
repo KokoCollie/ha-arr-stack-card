@@ -22,6 +22,16 @@ _trLabel(dev) {
   return dev.name ? this._t('watchTrailerOn').replace('{n}', () => dev.name) : this._t('watchTrailerDisplay');
 }
 
+// The trailer to offer, or null. Off unless asked for (trailer.enabled, or a
+// script to play it on another screen): its link leaves the dashboard for
+// YouTube, which a tablet on a wall has no way back from.
+_trVideo(d) {
+  const cfg = this._config?.trailer;
+  if (cfg?.enabled === false || (!cfg?.enabled && !this._trDevice())) return null;
+  const videos = Array.isArray(d?.relatedVideos) ? d.relatedVideos : [];
+  return videos.find(v => v.site === 'YouTube' && v.type === 'Trailer') || videos.find(v => v.site === 'YouTube') || null;
+}
+
 // The picture does what the first button does; the buttons lie over it
 _trBlockHtml(key, dev) {
   const id  = encodeURIComponent(key);
@@ -57,8 +67,7 @@ _trToast(message) {
 async _ppActTrailerPlayOn() {
   const d = this._popup;
   const dev = this._trDevice();
-  const videos = Array.isArray(d?.relatedVideos) ? d.relatedVideos : [];
-  const key = (videos.find(v => v.site === 'YouTube' && v.type === 'Trailer') || videos.find(v => v.site === 'YouTube'))?.key;
+  const key = this._trVideo(d)?.key;
   if (!dev || !key) return;
   this._markActivated();
   if (!dev.script.startsWith('script.') || !this._hass?.states?.[dev.script]) {

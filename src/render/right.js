@@ -97,7 +97,7 @@ _renderRight() {
   const pageSlice  = showSearch ? [() => this._renderSearch(), ...regSlice] : regSlice;
 
   const _join = fns =>
-    fns.map((fn, i) => `${i === 0 ? '' : (showSearch && i === 1) ? '<div style="height:3px"></div>' : '<div class="spacer-sm"></div>'}${fn()}`).join('');
+    fns.map((fn, i) => `${i === 0 ? '' : (showSearch && i === 1) ? '<div class="search-gap"></div>' : '<div class="spacer-sm"></div>'}${fn()}`).join('');
 
   const hasPrev = page > 0;
   const hasNext = page < totalPages - 1;
@@ -110,7 +110,7 @@ _renderRight() {
   }) : '';
 
   // Pokud je otevřen sekce overlay, zobraz search bar + overlay + rp-nav
-  if (this._overlay?.section) return `<div class="rp-sections">${showSearch ? `${this._renderSearch()}<div style="height:3px"></div>` : ''}${this._renderSectionOverlay(this._overlay.section)}</div>${this._renderSectionOverlayNav(this._overlay.section)}`;
+  if (this._overlay?.section) return `<div class="rp-sections">${showSearch ? `${this._renderSearch()}<div class="search-gap"></div>` : ''}${this._renderSectionOverlay(this._overlay.section)}</div>${this._renderSectionOverlayNav(this._overlay.section)}`;
 
   // While searching, the column is the search and nothing else. Its results
   // page by the chevrons beside the grid, like any category - the bottom pager
@@ -120,7 +120,7 @@ _renderRight() {
   // A phone set to shelves or a list: every category, one under another, and
   // the page scrolls rather than pages
   if (this._mobFlow) {
-    const search = showSearch ? `${this._renderSearch()}<div style="height:3px"></div>` : '';
+    const search = showSearch ? `${this._renderSearch()}<div class="search-gap"></div>` : '';
     // A tablet's are turned in pages that keep to the column's height
     const fp = this._flowFits && this._flowPages?.length > 1 ? this._flowPages : null;
     const fPage = fp ? Math.max(0, Math.min(this._rightPage || 0, fp.length - 1)) : 0;

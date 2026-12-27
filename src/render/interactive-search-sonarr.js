@@ -12,8 +12,8 @@ class _SonarrIS {
 
     const isMobile = this._isMob;
 
-    // A season opened from its poster (phone and tablet): its own view
-    if (this._snFromTile != null && this._isNarrow) {
+    // A season opened from its poster: its own view
+    if (this._snFromTile != null) {
       return this._renderSnTileView();
     }
 

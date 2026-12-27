@@ -472,7 +472,15 @@ class ArrStackCard extends HTMLElement {
       this._applyTheme();
       // A setting changed in the editor (a layout, the posters a row) shows at
       // once, not after the page is reloaded
-      if (JSON.stringify(was) !== JSON.stringify(this._config)) this._render();
+      if (JSON.stringify(was) !== JSON.stringify(this._config)) {
+        // Heights measured under the old settings (the posters' height, the
+        // rows on a page) are running maxima: kept, they would only let the
+        // categories grow
+        this._secMaxH = 0;
+        this._secWrapH = 0;
+        this._rightMaxHFor = null;
+        this._render();
+      }
     }
   }
 
@@ -504,6 +512,10 @@ class ArrStackCard extends HTMLElement {
       this._render();
       this._renderPopupEl?.();
     }
+
+    // Another Home Assistant theme, or its dark mode: the colours read from it
+    // are read again once it is on the page (styles/theme.js _haThemeSync)
+    if (prev && (prev.themes !== hass.themes || prev.selectedTheme !== hass.selectedTheme)) this._haThemeSync();
 
     // Detect Plex/Jellyfin stream changes — re-render streams section immediately
     if (prev) {
@@ -661,6 +673,27 @@ class ArrStackCard extends HTMLElement {
     }
     this._clearNavWatcher();
     if (this._pageBtnAbort) { this._pageBtnAbort.abort(); this._pageBtnAbort = null; }
+    this._resetView();
+  }
+
+  // Another dashboard view was opened: the card is back on its first page when
+  // this one is returned to, with no category opened over it and no search
+  _resetView() {
+    if (!this._initialized) return;
+    this._rightPage = 0;
+    this._pages     = {};
+    this._diskPage  = {};
+    this._overlay   = { section: null, page: 0, tvPending: null };
+    this._overlayLockH = 0;
+    this._mobSheet  = null;
+    clearTimeout(this._searchTimer);
+    this._searchQuery   = '';
+    this._searchActive  = false;
+    this._searchPage    = 0;
+    this._searchShown   = 0;
+    this._searchResults = [];
+    this._searchMaxH    = null;
+    this._viewReset = true;   // drawn when it is back on a page (connectedCallback)
   }
 
   connectedCallback() {
@@ -672,6 +705,17 @@ class ArrStackCard extends HTMLElement {
     if (!this._initialized) return; // ještě nebyla inicializována, set hass() to vyřeší
     this._wireVisibility();
     this._watchOverlays();
+    if (this._viewReset) {
+      this._viewReset = false;
+      this._render();
+      for (const el of this.shadowRoot.querySelectorAll('#col-left, .rp-sections')) el.scrollTop = 0;
+    }
+    // Leaving the page dropped every paging listener (disconnectedCallback).
+    // Without them back, the arrows and dots stayed dead on a dashboard view
+    // returned to until something happened to repaint the column.
+    if (!this._pageBtnAbort) this._wirePageButtons();
+    // The view it came back to may carry a theme of its own
+    this._haThemeSync();
 
     if (!this._interval) {
       this._interval = setInterval(() => this._pollFull(), 30000);

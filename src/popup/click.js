@@ -4,10 +4,10 @@ class _PopupClickMethods {
 
 // Every click inside the detail's glass: quick actions, menus, panels, the data-action buttons (popup/actions.js), Interactive Search sort and grab.
 // A sources sheet the IS or AS button opened (not a season opened from its
-// poster on a phone or tablet, which folds instead of closing)
+// poster, which folds instead of closing)
 _ppSourcesOpen() {
   if (!(this._isState || this._asOpen || this._snIsOpen)) return false;
-  return !(this._snFromTile != null && this._isNarrow);
+  return this._snFromTile == null;
 }
 
 // Close it as the search button would, sliding down first

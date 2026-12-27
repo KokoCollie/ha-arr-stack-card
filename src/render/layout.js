@@ -145,6 +145,11 @@ function spliceMorph(live, prev, next, depth) {
   return true;
 }
 
+// How long a window takes to fade in, and out
+const WIN_FADE = 260, WIN_FADE_OUT = 200;
+// …and a poster in a list opened
+const POSTER_FADE = 320;
+
 const parse = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
 
 class _LayoutMethods {
@@ -797,6 +802,8 @@ class _LayoutMethods {
     // Beside the downloads the column is as tall as they are, when they are
     // the taller: a list's pages fill that height rather than end above it
     maxH = Math.max(maxH, leftH);
+    // A card of a set height: the pages are cut to what it shows
+    if (this._cardHeight && !maxWidth(BP.STACKED) && right.clientHeight) maxH = right.clientHeight;
     this._measuringPages = false;
     probe.style.removeProperty('--sec-wrap-h');
     // Everything at once, with a pager under it, to see where each part ends
@@ -993,6 +1000,142 @@ class _LayoutMethods {
     }
   }
 
+  // Every window fades in as it opens and out as it closes: a title's detail,
+  // the Library, Activity, Prowlarr, the statistics. Seen from here, so each
+  // of the places that put one up or take one away stays as it is. A window
+  // drawn again puts its like in the old one's place and is left still; one
+  // that takes another's place (the detail's, once its data is in) fades in
+  // over the same darkened page.
+  _fadeWindows(recs) {
+    const all = k => new Set(recs.flatMap(r => [...r[k]]).filter(n => n.nodeType === 1 && n.matches('.popup-overlay')));
+    const put = all('addedNodes'), taken = all('removedNodes');
+    const fresh = [...put].filter(o => o.isConnected && !taken.has(o));
+    const gone = [...taken].filter(o => !o.isConnected && !put.has(o));
+    if (!fresh.length && !gone.length) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const kind = o => o.dataset.modal || o.getAttributeNames().find(n => n.startsWith('data-')) || '';
+    const now = performance.now();
+    const fadeIn = (el, from = 0) => {
+      const a = el?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: WIN_FADE, easing: 'ease-out' });
+      if (a && from) a.currentTime = from;
+    };
+    if (fresh.length) {
+      if (!gone.length) this._winFadeAt = now;
+      const into = now - (this._winFadeAt || 0);
+      for (const o of fresh) {
+        if (into < WIN_FADE) fadeIn(o, into);
+        if (gone.length && !gone.some(g => kind(g) === kind(o))) fadeIn(o.querySelector('.popup-glass'));
+      }
+      return;
+    }
+    for (const o of gone) this._fadeOut(o);
+  }
+
+  // The posters of a list opened over the page (the Library, a category's See
+  // More, a show's seasons) fade in, each once it is ready to be drawn: a
+  // tablet takes a moment over that, and they popped in one by one. A list
+  // drawn again carries on where a poster's fade was, or leaves it still.
+  _fadePosters(recs) {
+    const added = recs.flatMap(r => [...r.addedNodes]).filter(n => n.nodeType === 1 && n.isConnected);
+    // The Library, opened: its posters start over
+    if (added.some(n => n.matches('[data-lib-modal]')) && !recs.some(r => [...r.removedNodes].some(n => n.nodeType === 1 && n.matches('[data-lib-modal]')))) this._posterFades = null;
+    const AT = ':is([data-lib-modal], .trending-overlay, .to-sheet, .sn-tiles-flow, .sn-tiles-sheet)';
+    const imgs = new Set(added.flatMap(n => (n.matches('img') ? [n] : [...n.querySelectorAll('img')])).filter(i => i.closest(AT)));
+    if (!imgs.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const begun = (this._posterFades ||= new Map());
+    for (const img of imgs) {
+      const src = img.currentSrc || img.src;
+      if (!src || !img.animate) continue;
+      const since = begun.has(src) ? performance.now() - begun.get(src) : null;
+      if (since > POSTER_FADE) continue;
+      img.style.opacity = '0';
+      let shown = false;
+      const show = () => {
+        if (shown) return;
+        shown = true;
+        img.style.opacity = '';
+        if (!begun.has(src)) begun.set(src, performance.now());
+        const a = img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: POSTER_FADE, easing: 'ease-out' });
+        a.currentTime = Math.min(POSTER_FADE, performance.now() - begun.get(src));
+      };
+      // Loaded is not yet drawn: decode() answers when it can be
+      const ready = () => (img.decode ? img.decode().then(show, show) : show());
+      if (img.complete) ready();
+      else {
+        img.addEventListener('load', ready, { once: true });
+        img.addEventListener('error', show, { once: true });
+      }
+    }
+  }
+
+  // A finger's press. A touch screen leaves :hover on what was tapped last, so
+  // the arrows stayed lit: while the card is touched (by-touch) the hover looks
+  // are off, and what is held wears is-pressed until it is let go.
+  _pressInit() {
+    const sr = this.shadowRoot;
+    if (this._pressOn || !sr) return;
+    this._pressOn = true;
+    const BTN = '.pg-btn, .rp-btn';
+    const ALL = `${BTN}, .tl-card, .mc, .lib-tile-card`;
+    let held = null;
+    const opt = { capture: true, passive: true };
+    const release = e => {
+      if (!held || e.pointerId !== held.id) return;
+      const { el } = held;
+      held = null;
+      const css = el.matches(BTN) && el.isConnected ? getComputedStyle(el) : null;
+      const lit = css && { color: css.color, backgroundColor: css.backgroundColor };
+      el.classList.remove('is-pressed');
+      if (!lit || e.type === 'pointercancel') return;
+      // The press turns the page, which may draw the button anew: the new one
+      // fades from where the old one was
+      sr.addEventListener('click', () => requestAnimationFrame(() => {
+        if (el.isConnected) return;
+        const now = sr.elementFromPoint(e.clientX, e.clientY)?.closest(BTN);
+        now?.animate?.([lit, {}], { duration: 350, easing: 'ease-out' });
+      }), { capture: true, once: true });
+    };
+    sr.addEventListener('pointerdown', e => {
+      const touch = e.pointerType !== 'mouse';
+      this.toggleAttribute('by-touch', touch);
+      held?.el.classList.remove('is-pressed');
+      held = null;
+      const el = touch ? e.target.closest?.(ALL) : null;
+      if (!el || el.disabled) return;
+      el.classList.add('is-pressed');
+      held = { el, id: e.pointerId };
+    }, opt);
+    sr.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse' && this.hasAttribute('by-touch')) this.removeAttribute('by-touch');
+    }, opt);
+    // Let go anywhere, on the card or off it
+    for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, release, opt);
+    // A long press is a press, not the picture's menu
+    sr.addEventListener('contextmenu', e => {
+      if (this.hasAttribute('by-touch') && e.target.closest?.('.mc, .tl-card, .lib-tile-card, .sn-tile')) e.preventDefault();
+    });
+  }
+
+  // A closed window, already out of the card, shown once more while it fades.
+  // In a shadow of its own with the card's styles, where nothing that looks
+  // for an open window (the scroll lock, the back button) finds it.
+  _fadeOut(o) {
+    const root = this.shadowRoot;
+    if (!root || !o.animate) return;
+    const host = document.createElement('div');
+    for (const at of this.attributes) if (at.name !== 'id' && at.name !== 'class') host.setAttribute(at.name, at.value);
+    host.style.cssText += ';position:fixed!important;inset:0!important;display:block!important;margin:0!important;padding:0!important;'
+      + `width:auto!important;height:auto!important;pointer-events:none!important;z-index:${parseInt(o.style.zIndex, 10) || 1000}!important`;
+    host.setAttribute('aria-hidden', 'true');
+    const sr = host.attachShadow({ mode: 'open' });
+    try { sr.adoptedStyleSheets = [...root.adoptedStyleSheets]; } catch { /* styles in the page instead */ }
+    root.querySelectorAll('style').forEach(s => sr.appendChild(s.cloneNode(true)));
+    sr.appendChild(o);
+    root.appendChild(host);
+    const a = o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: WIN_FADE_OUT, easing: 'ease-in', fill: 'forwards' });
+    a.onfinish = a.oncancel = () => host.remove();
+  }
+
   // A window with a picture at its top (a title's detail, a stream, an
   // artist, an album) opening on a phone: the picture settles in from a touch
   // closer. Once, as it opens — a window drawn again (its data come in, a
@@ -1018,6 +1161,8 @@ class _LayoutMethods {
   _watchOverlays() {
     if (this._overlayObserver || !this.shadowRoot) return;
     this._overlayObserver = new MutationObserver(recs => {
+      this._fadeWindows(recs);
+      this._fadePosters(recs);
       this._syncScrollLock(); this._backSync(); this._hdrTakeSync(); this._liquidHeroMaybe();
       if (this._isMob) this._pictureZoomIn(recs);
       // A window opening on a phone looks for a bar along the screen's bottom
@@ -1032,6 +1177,7 @@ class _LayoutMethods {
     this._wireToTop();
     this._isWireSheet();
     this._ddInit();
+    this._pressInit();
     this._ppWatchViewport();
   }
 }

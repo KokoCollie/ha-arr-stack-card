@@ -273,7 +273,7 @@ The buttons at the top of the popup are grouped into three menus, one open at a 
 - **Remove** — remove from the library, or from the library and disk. Always asks for confirmation first.
 - **Actions** — everything else, described below.
 
-**Watch trailer** opens the trailer on YouTube. With a Home Assistant script of your own, a second button plays it on a smart display, tablet or TV — see [CONFIGURATION.md](CONFIGURATION.md#trailer-on-another-screen).
+**Watch trailer** opens the trailer on YouTube. It is off by default: turn it on in the editor under Right Panel → Movie and show pop-up, or with `trailer.enabled: true`. With a Home Assistant script of your own, a second button plays it on a smart display, tablet or TV — see [CONFIGURATION.md](CONFIGURATION.md#trailer-on-another-screen).
 
 #### Actions menu
 

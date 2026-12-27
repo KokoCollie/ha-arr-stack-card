@@ -248,7 +248,7 @@ _ppStateHtml({ d }) {
   if (d._loading) {
     return `
       <div class="popup-overlay">
-        <div class="popup-glass" style="align-items:center;justify-content:center;min-height:200px">
+        <div class="popup-glass pp-loading" style="align-items:center;justify-content:center;min-height:200px">
           <button class="popup-close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
           <div style="color:rgba(var(--_fg2, 255, 255, 255), 0.7);font-size:13px">${this._t('loadingDetail')}</div>
         </div>
@@ -268,8 +268,7 @@ _ppStateHtml({ d }) {
     const _subLine  = [_year, _genres, _cert, _rating ? `⭐ ${_rating}` : ''].filter(Boolean).join(' · ');
     const _posterUrl = d.posterPath ? (d.posterPath.startsWith('http') ? d.posterPath : `https://image.tmdb.org/t/p/w342${d.posterPath}`) : (d._localPosterUrl||'');
     const _backdropUrl = d.backdropPath ? `https://image.tmdb.org/t/p/w1280${d.backdropPath}` : (d._localBackdropUrl||'');
-    const _videos = Array.isArray(d.relatedVideos) ? d.relatedVideos : [];
-    const _trailer = _videos.find(v=>v.site==='YouTube'&&v.type==='Trailer') || _videos.find(v=>v.site==='YouTube');
+    const _trailer = this._trVideo(d);
     const _trDev = this._trDevice();
     const _trailerHtml = _trailer && _trDev ? this._trBlockHtml(_trailer.key, _trDev) : _trailer ? `<a class="popup-yt-thumb" href="https://www.youtube.com/watch?v=${encodeURIComponent(_trailer.key)}" target="_blank" rel="noopener noreferrer"><img src="https://img.youtube.com/vi/${encodeURIComponent(_trailer.key)}/hqdefault.jpg" loading="lazy" onerror="this.style.display='none'"/><div class="popup-yt-overlay"><div class="popup-yt-btn">▶ ${this._t('watchTrailer')}</div></div></a>` : '';
     const _hdrStyle = _backdropUrl ? `background-image:url('${_backdropUrl}');background-size:cover;background-position:center top` : (_posterUrl ? `background-image:url('${_posterUrl}');background-size:cover;background-position:center;filter:blur(6px) brightness(0.4)` : 'background:linear-gradient(135deg,rgba(20,20,40,1),rgba(40,20,60,1))');
@@ -358,8 +357,7 @@ _ppHeaderParts({ d }) {
         : 'background:linear-gradient(135deg,rgba(20,20,40,1),rgba(40,20,60,1))');
 
   // Trailer — YouTube thumbnail link (avoids embed restrictions on local domains)
-  const videos  = Array.isArray(d.relatedVideos) ? d.relatedVideos : [];
-  const trailer = videos.find(v => v.site === 'YouTube' && v.type === 'Trailer') || videos.find(v => v.site === 'YouTube');
+  const trailer = this._trVideo(d);
   const trDev = this._trDevice();
   const trailerHtml = trailer && trDev ? this._trBlockHtml(trailer.key, trDev)
     : trailer

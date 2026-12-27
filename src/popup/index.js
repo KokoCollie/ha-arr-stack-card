@@ -140,6 +140,7 @@ _renderPopupEl() {
   // otherwise collect a second copy of each.
   this._ppAbort?.abort();
   this._ppAbort = new AbortController();
+  const was = root.querySelector('[data-modal="detail"] > .popup-glass')?.offsetHeight || 0;
   this._paintCol(root, this._renderPopup());
   root._arrOverlay = root.firstElementChild;
 
@@ -172,6 +173,7 @@ _renderPopupEl() {
   // animate from — but only when it actually just opened, not on every redraw.
   this._ppWirePanelGrab(root);
   this._ppWireSnTiles(root);
+  this._ppEaseHeight(root, was);
 
   const openKeys = new Set();
   root.querySelectorAll('.pp-hero-pill .pp-sub').forEach(sub => {
@@ -330,6 +332,19 @@ _renderPopupEl() {
 
   this._ppStreamProgress(root);
   this._ppWireSeekDrag(root, this._ppAbort.signal);
+}
+
+// The detail is as tall as what it says: text or seasons that arrive after it
+// opened ease it to its new height. Not with a panel open, whose rows are
+// counted from the window's height at once.
+_ppEaseHeight(root, was) {
+  const glass = root.querySelector('[data-modal="detail"] > .popup-glass');
+  this._ppHeightAnim?.cancel();
+  this._ppHeightAnim = null;
+  if (!was || !glass?.animate || this._isMob || glass.querySelector('.is-panel, .sn-is-panel, .sn-is-section')) return;
+  const h = glass.offsetHeight;
+  if (Math.abs(h - was) < 4 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  this._ppHeightAnim = glass.animate([{ height: `${was}px` }, { height: `${h}px` }], { duration: 280, easing: 'cubic-bezier(.22,.61,.36,1)' });
 }
 
 // Closing the detail: the overlay and the close button.
@@ -568,10 +583,10 @@ _renderPopup() {
   const { confirmPanelHtml } = this._ppConfirmPanel({ _instLabels, _isMovieType, asConfirmOnly, hasDualRadarr, hasDualSonarr, isConfirmAdd, isl1, isl2, monAddLabel, snConfirmAdd });
 
   const wideClass    = '';
-  // A season opened from its poster (phone, tablet) is a sheet over the whole
+  // A season opened from its poster is a sheet over the whole
   // detail, folded or raised: the picture, the cast and the trailer stay
   // under it, as with the posters' sheet
-  const snTileView = snIsActive && this._snFromTile != null && this._isNarrow && !isActive && !asActive;
+  const snTileView = snIsActive && this._snFromTile != null && !isActive && !asActive;
   // On a phone every sources sheet does the same: it opens raised to the top
   // and folds by its pill to a row, the detail whole under it
   const phoneSheet = this._isMob && !confirmPanelHtml && (isActive || snIsActive || asSonarrActive);
@@ -614,8 +629,7 @@ _renderPopup() {
   // A phone's trailer is a button on the picture (the CSS shows it there
   // only): the picture of the title is the way into its trailer, and the
   // body keeps its room for the description and the posters under it
-  const _bdVideos = Array.isArray(d.relatedVideos) ? d.relatedVideos : [];
-  const _bdTrailer = _bdVideos.find(v => v.site === 'YouTube' && v.type === 'Trailer') || _bdVideos.find(v => v.site === 'YouTube');
+  const _bdTrailer = this._trVideo(d);
   const _trDev = this._trDevice();
   const bdTrailerLink = _bdTrailer && !_trDev?.only
     ? `<a class="pp-bd-trailer" href="https://www.youtube.com/watch?v=${encodeURIComponent(_bdTrailer.key)}" target="_blank" rel="noopener noreferrer"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>${this._escHtml(this._t('snTileTrailer'))}</a>`

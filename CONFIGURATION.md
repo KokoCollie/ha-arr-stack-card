@@ -106,6 +106,7 @@ discover:
 | **Language** | The card's language. | `localisation` | `en` English · `cs` Czech · `fr` French | `en` |
 | **Layout** | Which panels the card shows. | `layout` | `both` Both panels · `left` Downloads only · `right` Media only | `both` |
 | **Swap sides** | Puts the media on the left and the downloads on the right. On a phone the media then comes first. | `swap_sides` | `true` · `false` | `false` |
+| **Card height** | A fixed height for the card. The downloads and the categories then scroll inside it, and the page buttons stay in place at the bottom. Only where the panels stand side by side (wider than 900 px). Empty or `0` lets the card grow with what it shows. | `card_height` | a number of pixels | `0` |
 | **Sticky nav offset** | On a phone, the media's page buttons float at the bottom of the screen once you scroll down to the media. This sets how early they appear. With **Swap sides** on, about 2000 shows them straight away. Only with the **Pages** layout: Shelves and List have no pages to turn on a phone, and the editor shows this setting only while a phone or tablet uses Pages. | `sticky_nav_offset` | a number of pixels, 0 or more (the editor offers 0–500) | `100` |
 | **Space above bottom dock** | Phone only. In the details of a film, a series or an artist, the window of posters or albums you drag up from the bottom stays above a Bubble Card or glass-cards dock. This moves where it rests folded: a positive number higher, a negative one lower. Dragged up a row, a whole row always shows above the dock. With a dock the card doesn't recognise, a positive number keeps this much clear at the bottom of the screen. | `dock_offset` | a number of pixels, −300 to 300 | `0` |
 
@@ -182,8 +183,11 @@ downloadClients:
 
 | In the editor | What it does | Key (under `discover:`) | Values | Default |
 |---|---|---|---|---|
-| **Rows on a page** | How many categories are shown at once. The search field counts as one of them. On a phone set to Shelves or List the page scrolls instead, so this doesn't apply there. | `categoriesCount` | 2–10 | `3` |
+| **Rows on a page** | How many categories are shown at once. The search field counts as one of them. More rows make fewer pages. On a phone set to Shelves or List the page scrolls instead, so this doesn't apply there. | `categoriesCount` | 2–10 | `3` |
 | **Posters in a row** | How many posters each category shows side by side. Also used for the search results and See More. Pages layout only. | `itemsPerCategory` | 2–10 | `4` |
+| **Poster height** | How tall the posters on the category rows are. Empty or `0` fills the panel's width. They never outgrow the panel: for taller ones put fewer in a row. | `posterHeight` | a number of pixels, 60 or more | `0` |
+| **Space between categories** | The gap from one category to the next. The same setting as Gap between categories under Appearance. | `styles.sectionGap` | pixels | `8` |
+| **Space under the search bar** | The gap from the search field to the first category. | `searchGap` | pixels | `3` |
 | **See More on page** | On this page of a category, the last poster becomes **See More**, which opens the whole category. Pages layout only. | `showMoreOnPage` | 1–50 | `3` |
 
 ### Phone and tablet
@@ -510,11 +514,18 @@ security:
   ip_history_depth: 200      # how much play history to look through
 ```
 
+### Trailers
+
+A title's detail offers no trailer unless asked to: the link opens YouTube, which
+takes a tablet on a wall away from the dashboard. `trailer.enabled: true` (in the
+editor, Right Panel → Movie and show pop-up) brings **Watch trailer** back; `trailer.enabled: false`
+hides it even with a script set.
+
 ### Trailer on another screen
 
 ```yaml
 trailer:
-  script: script.play_trailer   # your script; without it only "Watch trailer" (YouTube) is shown
+  script: script.play_trailer   # your script; setting it turns trailers on
   name: Kitchen                 # device name on the button; without it "Watch trailer on display"
   show: both                    # both | display (only the button for your device)
 ```
@@ -598,6 +609,7 @@ type: custom:arr-stack-card
 localisation: en                # en | cs | fr
 layout: both                    # both | left | right
 swap_sides: false
+card_height: 0                  # 0 = Auto, or pixels
 sticky_nav_offset: 100
 dock_offset: 0
 search_in_header: false
@@ -635,6 +647,8 @@ downloadClients:                # order and visibility
 discover:
   categoriesCount: 3
   itemsPerCategory: 4
+  posterHeight: 0               # 0 = Auto, or pixels
+  searchGap: 3                  # pixels under the search field
   showMoreOnPage: 3
   showSearch: true
   mobileLayout: pages           # pages | shelves | list

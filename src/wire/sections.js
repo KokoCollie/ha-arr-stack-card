@@ -48,7 +48,7 @@ _wireSectionOverlay() {
       this._overlayLockH = _rc ? _rc.offsetHeight : 0;
       this._overlay = { section: sec, page: startPage, tvPending: null, shown: SHEET_BATCH };
       this._sheetFetchFailed = null;
-      this._reRenderSection(sec);
+      this._crossFade(() => this._reRenderSection(sec));
       if (sec === 'calendar') this._calLoadRest?.();
       // Proaktivně načti data na pozadí, pokud máme málo položek
       const cfg = this._getSectionOverlayConfig(sec);
@@ -81,7 +81,7 @@ _wireSectionOverlay() {
     const sec = this._overlay?.section;
     this._overlay = { section: null, page: 0, tvPending: null };
     this._overlayLockH = 0;
-    this._reRenderSection(sec || 'trending');
+    this._crossFade(() => this._reRenderSection(sec || 'trending'));
   }, { signal: ovSig });
 
   if (overlay.classList.contains('to-sheet')) {
@@ -341,6 +341,12 @@ _syncSecHeights(measure = true) {
     // measured, last time's height at this width, or the posters' own.
     this._secMaxH = Math.min(SHELF_POSTER_MAX + SHELF_HEAD_MAX, this._flowSecH || this._shelfKept(right.clientWidth) || 0);
     if (!this._secMaxH) right.style.removeProperty('--sec-min-h');
+  } else if (this._cardHeight) {
+    // A card of a set height scrolls or leaves room at its foot: stretching
+    // every category to the tallest one met so far only widened the gaps
+    // between them, a while after the card was opened
+    this._secMaxH = 0;
+    right.style.removeProperty('--sec-min-h');
   } else if (loading && kept.sec) {
     // During the first load the categories are drawn from last time, from
     // grey shapes or half their data: measured then, one stood twice as tall
@@ -353,6 +359,9 @@ _syncSecHeights(measure = true) {
     right.style.removeProperty('--sec-min-h');
   } else if (measure) {
     const cards = [...right.querySelectorAll('.sec-card:not(.sec-search)')];
+    // Another width (a tablet turned) has other heights: the tallest so far
+    // counts for the width it was measured at
+    if (this._secMaxW !== right.clientWidth) { this._secMaxW = right.clientWidth; this._secMaxH = 0; this._secWrapH = 0; }
     if (cards.length) {
       // Measured with the floor lifted, or it could only ever grow.
       right.style.setProperty('--sec-min-h', '0px');
@@ -400,6 +409,11 @@ _syncSecHeights(measure = true) {
   if (loading) {
     this._secWrapH = kept.wrap || 0;
     if (!this._secWrapH) right.style.removeProperty('--sec-wrap-h');
+  } else if (this._cardHeight) {
+    // The card's height is set: the block takes what that leaves it, and its
+    // size says nothing about the categories
+    this._secWrapH = 0;
+    right.style.removeProperty('--sec-wrap-h');
   } else if (measure && shown >= perPage) {
     right.style.removeProperty('--sec-wrap-h');
     this._secWrapH = Math.max(this._secWrapH || 0, wrap.offsetHeight);
@@ -515,10 +529,13 @@ _swapRightKeepNav(right, scrollState, fromPage) {
   const before = new Set([...(right.querySelector('.rp-sections')?.children || [])].map(el => el.outerHTML));
   this._paintCol(right, this._mobMinWrap('right', this._renderRight()));
   if (dir) {
+    // In a card of a set height the categories scroll over the pager: another
+    // page starts at its top
+    const list = right.querySelector('.rp-sections');
+    if (list?.scrollTop) list.scrollTop = 0;
     for (const el of right.querySelector('.rp-sections')?.children || []) {
       if (before.has(el.outerHTML) || !el.offsetHeight) continue;
-      el.classList.add(`rp-turn-${dir}`);
-      el.addEventListener('animationend', () => el.classList.remove(`rp-turn-${dir}`), { once: true });
+      this._slideIn(el, dir);
     }
   }
   const newNav = navVisible ? right.querySelector('.rp-nav') : null;
@@ -538,6 +555,60 @@ _swapRightKeepNav(right, scrollState, fromPage) {
   this._afterRightPageSwitch(scrollState);
   this._resetFetchInterval();
   this._fetchVisibleCats();
+}
+
+// ── Movement ──────────────────────────────────────────────────────────────
+// Played by the element, not by a class: a class still on it from the last
+// press did not play again, and a refresh coming in halfway took it off and
+// cut the movement short.
+_fx(el, frames, duration) {
+  if (!el?.animate) return null;
+  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null; } catch { /* no media queries */ }
+  return el.animate(frames, { duration, easing: 'cubic-bezier(.22,.61,.36,1)' });
+}
+
+_slideIn(el, dir) {
+  this._fx(el, [
+    { opacity: 0, transform: `translateX(${dir === 'prev' ? -36 : 36}px)` },
+    { opacity: 1, transform: 'translateX(0)' },
+  ], 420);
+}
+
+// The row of a category just turned to another page
+_slidePage(section, dir) {
+  const btn = this.shadowRoot?.querySelector(`.pg-btn[data-section="${section}"]`);
+  this._slideIn(btn?.closest('.pg-wrap')?.querySelector('.mgrid, .dl-list'), dir);
+}
+
+// A category opened over the column, or closed again: what stood there fades
+// out over what comes in. `change` redraws the column. The search field is on
+// both, so it stays put. A sheet over the screen fades in with its veil.
+_crossFade(change) {
+  const right = this.shadowRoot?.getElementById('col-right');
+  const old = right?.animate && right.offsetWidth && !right.querySelector('.to-sheet') ? right.cloneNode(true) : null;
+  const scroll = right?.querySelector('.rp-sections')?.scrollTop || 0;
+  const at = old && { left: right.offsetLeft, top: right.offsetTop, width: right.offsetWidth, height: right.offsetHeight };
+  change();
+  if (!old) return;
+  const sheet = right.querySelectorAll('.to-sheet, .to-sheet-veil');
+  if (sheet.length) {
+    sheet.forEach(el => this._fx(el, [{ opacity: 0 }, { opacity: 1 }], 320));
+    return;
+  }
+  this.shadowRoot.querySelectorAll('.rp-ghost').forEach(g => g.remove());
+  old.removeAttribute('id');
+  old.setAttribute('aria-hidden', 'true');
+  old.classList.add('rp-ghost');
+  old.style.cssText = Object.entries(at).map(([k, v]) => `${k}:${v}px`).join(';');
+  right.after(old);
+  const list = old.querySelector('.rp-sections');
+  if (list) list.scrollTop = scroll;
+  const out = this._fx(old, [{ opacity: 1 }, { opacity: 0 }], 320);
+  if (!out) { old.remove(); return; }
+  out.onfinish = out.oncancel = () => old.remove();
+  for (const el of right.querySelectorAll('.rp-sections > :not(.sec-search), .rp-nav')) {
+    this._fx(el, [{ opacity: 0 }, { opacity: 1 }], 320);
+  }
 }
 
 _wirePageButtons(scope = this.shadowRoot) {
@@ -647,6 +718,7 @@ _wirePageButtons(scope = this.shadowRoot) {
         return;
       }
       this._reRenderSection(section);
+      this._slidePage(section, this._pageDir[section]);
       Object.keys(this._pageDir).forEach(k => { this._pageDir[k] = ''; });
     }, { signal: sig });
   });
@@ -726,6 +798,7 @@ _wireSwipe(sig) {
       }
 
       this._reRenderSection(section);
+      this._slidePage(section, this._pageDir[section]);
       Object.keys(this._pageDir).forEach(k => { this._pageDir[k] = ''; });
     }, { passive: true, signal: sig });
   });

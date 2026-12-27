@@ -172,6 +172,8 @@ ${TOKEN_CSS}
       .spacer     { height: 16px; }
       /* Between the right panel's categories */
       .spacer-sm  { height: var(--arr-section-gap, 8px); }
+      /* Between the search field and the first category */
+      .search-gap { height: var(--arr-search-gap, 3px); }
       /* Every category stands as tall as the tallest one on the page, so the
          headings line up at the same height whichever page is shown and the
          card does not resize as you page through it. The measurement lives in
@@ -1508,7 +1510,7 @@ ${TOKEN_CSS}
         flex-shrink: 0;
         user-select: none;
       }
-      .pg-btn:hover:not(:disabled) {
+      :host(:not([by-touch])) .pg-btn:hover:not(:disabled), .pg-btn.is-pressed {
         color: rgba(var(--_fg, 255, 255, 255), 0.9);
         background: rgba(var(--_fill, 255, 255, 255), calc(0.08 * var(--_a-ctl, 1)));
       }
@@ -1518,22 +1520,7 @@ ${TOKEN_CSS}
       }
       .pg-btn-ph { visibility: hidden; pointer-events: none; }
 
-      /* Slide animations */
-      @keyframes pg-slide-next {
-        from { opacity: 0; transform: translateX(16px); }
-        to   { opacity: 1; transform: translateX(0); }
-      }
-      @keyframes pg-slide-prev {
-        from { opacity: 0; transform: translateX(-16px); }
-        to   { opacity: 1; transform: translateX(0); }
-      }
-      .mgrid.anim-next  { animation: pg-slide-next 0.22s cubic-bezier(.25,.46,.45,.94) both; }
-      .mgrid.anim-prev  { animation: pg-slide-prev 0.22s cubic-bezier(.25,.46,.45,.94) both; }
       .dl-list { flex: 1; min-width: 0; }
-      .dl-list.anim-next { animation: pg-slide-next 0.22s cubic-bezier(.25,.46,.45,.94) both; }
-      .dl-list.anim-prev { animation: pg-slide-prev 0.22s cubic-bezier(.25,.46,.45,.94) both; }
-      .rp-sections > .rp-turn-next { animation: pg-slide-next 0.22s cubic-bezier(.25,.46,.45,.94) both; }
-      .rp-sections > .rp-turn-prev { animation: pg-slide-prev 0.22s cubic-bezier(.25,.46,.45,.94) both; }
 
       /* ════════════════════════════════════
          MEDIA CARD
@@ -5271,7 +5258,7 @@ ${TOKEN_CSS}
         backdrop-filter: blur(8px);
         transition: background 0.15s, color 0.15s;
       }
-      .rp-btn:hover {
+      :host(:not([by-touch])) .rp-btn:hover, .rp-btn.is-pressed {
         background: rgba(var(--_fill, 255, 255, 255), calc(0.15 * var(--_a-ctl, 1)));
         color: rgba(var(--_btn-fg, 255, 255, 255), 0.9);
       }
@@ -5285,6 +5272,111 @@ ${TOKEN_CSS}
         100% { box-shadow: 0 0 0 0 rgba(var(--arr-accent-rgb, 10, 132, 255), 0); }
       }
       .rp-btn-ping { animation: rp-ping 0.8s ease-out 1; }
+
+      /* A card of a set height (card_height), the columns side by side. The
+         downloads scroll in their column; the categories scroll in theirs over
+         the page buttons, which stay put at the bottom. By id: the hidden copy
+         the pages are measured in has none and keeps its natural height. The
+         !important ones outrank the heights the measurements write inline. */
+      @media (min-width: 901px) {
+        :host([fixed-height]) .card-body {
+          height: var(--arr-card-height); box-sizing: border-box;
+          grid-template-rows: minmax(0, 1fr);
+        }
+        :host([fixed-height]) :is(#col-left, #col-right, .rp-ghost) { min-height: 0 !important; max-height: 100% !important; }
+        :host([fixed-height]) #col-left { overflow: hidden auto; scrollbar-width: none; }
+        /* Out to the column's edges, where the sections' tints run */
+        :host([fixed-height]) :is(#col-right, .rp-ghost) > .rp-sections {
+          flex: 1 1 0; min-height: 0 !important;
+          margin-inline: -15px; padding-inline: 15px;
+          overflow: hidden auto; overscroll-behavior: contain;
+          /* No bar: it took its width from one side and set the search and the
+             posters off centre */
+          scrollbar-width: none;
+        }
+        :host([fixed-height]) :is(#col-left, #col-right > .rp-sections)::-webkit-scrollbar { display: none; }
+        :host([fixed-height]) :is(#col-right, .rp-ghost) > .rp-nav { flex: none; margin-top: 0; padding: 6px 0; position: relative; z-index: 1; }
+        /* The last row's shadow runs on under the page buttons */
+        :host([fixed-height]) :is(#col-right, .rp-ghost) > .rp-sections:not(:last-child) { margin-bottom: -18px; padding-bottom: 18px; }
+      }
+
+      /* What a category opened or closed takes the place of, fading out over
+         it (wire/sections.js _crossFade): its contents without the panel */
+      .rp-ghost {
+        position: absolute !important; margin: 0; z-index: 2; pointer-events: none;
+        background: none !important; border-color: transparent !important; box-shadow: none !important;
+        backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+      }
+      .rp-ghost::before { display: none; }
+      .rp-ghost .sec-search { visibility: hidden; }
+
+      /* Tablet and desktop: room between the controls, and sizes a finger hits */
+      @media (min-width: 601px) {
+        /* As far from the top as from the sides */
+        .col { padding: var(--_pad, 15px 15px 7px); }
+        /* The search field's corners are the boxes' beside it (.disk-chip) */
+        .sec-search .search-bar-wrap { border-radius: 12px; }
+
+        /* The arrows beside a row of posters: larger, out into the column's
+           padding, and clear of the posters */
+        .col-right .pg-wrap { gap: 12px; }
+        .col-right .pg-btn {
+          font-size: 38px; padding: 0 0 6px; width: 40px; height: 84px;
+          display: flex; align-items: center; justify-content: center; border-radius: 12px;
+        }
+        .col-right .pg-wrap > .pg-btn:first-child { margin-left: -11px; }
+        .col-right .pg-wrap > .pg-btn:last-child { margin-right: -11px; }
+
+        /* Lit under a finger or the mouse, dark again without a jump */
+        .col-right .pg-btn, .rp-btn { transition: color .35s ease-out, background .35s ease-out; }
+
+        /* Room under a row for the shadow of a poster held: the category cut
+           it straight off. Sideways it still ends where it did, for a page
+           sliding in. */
+        .col-right .rp-sections:not(.mob-shelves):not(.mob-list) .sec-card:not(.sec-search) {
+          display: flow-root; overflow: visible; min-height: var(--sec-min-h, 0px); clip-path: inset(0 0 -20px 0);
+        }
+        #lib-poster-grid.lib-grid-fit { overflow: visible !important; }
+
+        /* The page buttons: the arrows apart from each other, and the pages
+           apart from the arrows */
+        .rp-nav { gap: 14px; }
+        .rp-btn-icon { width: 46px; height: 46px; }
+        .rp-btn-icon ha-icon { --mdc-icon-size: 27px !important; }
+        .rp-dots { gap: 12px; margin: 0 18px; }
+        .rp-dot { width: 10px; height: 10px; }
+        .rp-dot-active { width: 30px; border-radius: 5px; }
+        .rp-page-counter { font-size: 15px; }
+      }
+
+      /* Seasons on a tablet or a desktop, under the description */
+      .sn-tiles-flow { flex: 0 0 auto; padding: 2px 16px 18px; }
+      /* While a title's data is on its way: no window yet, whose size could
+         only be a guess, and a word about it only when it takes a while */
+      @media (min-width: 601px) {
+        .popup-glass.pp-loading {
+          height: auto; background: none; border-color: transparent; box-shadow: none;
+          backdrop-filter: none; -webkit-backdrop-filter: none;
+        }
+        .popup-glass.pp-loading::before { display: none; }
+        .popup-glass.pp-loading > * { animation: fade-in 0.25s ease-out 0.5s both; }
+        /* A season's view stands over the description, which read through it */
+        .popup-body:has(> .sn-is-section.pp-up) > :is(.popup-content, .popup-yt-thumb) { visibility: hidden; }
+        .popup-body:has(> .sn-is-section.pp-up) { overflow: visible !important; }
+        .popup-body > .sn-is-section.pp-up { border-top: none; border-radius: 18px 18px 0 0; }
+        /* …and over the show's picture, of which only the buttons stay */
+        .popup-glass:has(> .popup-body > .sn-is-section.pp-up) > .popup-backdrop { background: none !important; }
+        .popup-glass:has(> .popup-body > .sn-is-section.pp-up) > .popup-backdrop > :not(.pp-hero-bar) { visibility: hidden; }
+        .popup-body:has(> .sn-tiles-flow) > .popup-content { flex: 0 0 auto !important; overflow: visible; }
+      }
+
+      /* A detail without a trailer is as tall as what it says: held to the
+         window's height it stood half empty. A panel opened in it takes the
+         full height, as before. */
+      @media (min-width: 601px) {
+        .popup-overlay[data-modal="detail"] .popup-glass:not(:has(.popup-yt-thumb, .popup-body--search, .popup-body--sn-is, .popup-body--panel, .is-panel, .sn-is-panel, .sn-is-section, .sn-tiles-sheet, .sn-tile-view)) { height: auto; }
+        .popup-overlay[data-modal="detail"] .popup-glass:not(:has(.popup-yt-thumb, .popup-body--search, .popup-body--sn-is, .popup-body--panel, .is-panel, .sn-is-panel, .sn-is-section, .sn-tiles-sheet, .sn-tile-view)) > .popup-backdrop { flex: 0 0 auto; height: clamp(200px, 30vh, 300px); }
+      }
 
       /* ── Responsive ── */
 
@@ -5339,7 +5431,7 @@ ${TOKEN_CSS}
           border-color: rgba(var(--_line, 255, 255, 255), calc(0.22 * var(--_a-line, 1)));
           backdrop-filter: none;
         }
-        .rp-nav .rp-btn:hover {
+        :host(:not([by-touch])) .rp-nav .rp-btn:hover, .rp-nav .rp-btn.is-pressed {
           background: rgba(var(--_fill, 255, 255, 255), calc(0.18 * var(--_a-ctl, 1)));
           color: rgba(var(--_btn-fg, 255, 255, 255), 1);
         }
@@ -5766,7 +5858,20 @@ ${TOKEN_CSS}
         backdrop-filter: saturate(0%);
         -webkit-backdrop-filter: saturate(0%);
       }
-      .tl-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(var(--_shadow, 0, 0, 0), 0.4); }
+      /* Pointed at or held, a tile and a poster rise a little over a soft
+         shadow, which ends within the room there is under a row */
+      :is(.mc, .lib-tile-card) { transition: transform .25s ease-out, box-shadow .25s ease-out; }
+      .tl-card { transition: transform .25s ease-out, box-shadow .25s ease-out; }
+      :host(:not([by-touch])) :is(.tl-card, .mc, .lib-tile-card):hover,
+      :is(.tl-card, .mc, .lib-tile-card).is-pressed {
+        transform: translateY(-2px); box-shadow: 0 5px 14px -1px rgba(var(--_shadow, 0, 0, 0), 0.5);
+      }
+      /* A shelf is scrolled sideways and would cut the shadow */
+      .rp-sections:is(.mob-shelves, .mob-list) :is(.tl-card, .mc, .lib-tile-card) { box-shadow: none !important; }
+      :is(.pg-btn, .rp-btn, .tl-card, .mc, .lib-tile-card).is-pressed { transition-duration: .08s !important; }
+      /* Held, a poster offers no picture to save or drag away */
+      :is(.mc, .tl-card, .lib-tile-card, .sn-tile) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+      :is(.mc, .tl-card, .lib-tile-card, .sn-tile) img { -webkit-touch-callout: none; -webkit-user-drag: none; pointer-events: none; }
       .tl-card-warn { background: rgba(180,30,30,0.22); }
       .tl-accent { position: absolute; top: 0; left: 0; right: 0; height: 2px; }
       .tl-accent-blue   { background: rgba(99,140,255,0.7); }

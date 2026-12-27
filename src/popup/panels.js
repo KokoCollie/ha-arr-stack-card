@@ -54,8 +54,7 @@ _ppGrabPollStart() {
 // or TMDB's where Seerr has none or is not there (asked for once).
 _ppSnTilesHtml(d) {
   const series = d?._sonarrSeries || d?._sonarr2Series;
-  // A phone and a tablet; a desktop's detail keeps its season list
-  if (!series || !this._isNarrow) return '';
+  if (!series) return '';
   const seasons = (series.seasons || []).filter(s => s.seasonNumber > 0)
     .sort((a, b) => b.seasonNumber - a.seasonNumber);
   if (!seasons.length) return '';
@@ -88,6 +87,10 @@ _ppSnTilesHtml(d) {
       <span class="sn-tile-bar sn-tile-${tone}" style="width:${tot ? Math.max(pct, have ? 6 : 100) : 100}%"></span>
     </button>`;
   }).join('');
+  // Wider than a phone has the room: all of them under the description, nothing to raise.
+  // Its own attribute, or a repaint would make it out of a season's view and
+  // keep that one's height
+  if (!this._isMob) return `<div class="sn-tiles-flow" data-seasons><div class="sn-tiles-grid">${tiles}</div></div>`;
   const h = this._snTilesPx ? ` style="height:${this._snTilesPx}px"` : '';
   // Folded, only the posters' top edge shows: their names and bars sit there
   // until the sheet is raised (_ppWireSnTiles moves them, eased)
@@ -401,7 +404,7 @@ _ppWirePanelGrab(root) {
   // A phone raises the sheet by a chevron instead of a grabber: up, to the
   // window's top over the picture (short of the action capsule while it is
   // on the picture); down, back under the poster
-  if (this._isNarrow) {
+  if (this._isNarrow || (this._snFromTile != null && panel.matches('.sn-is-section'))) {
     const upH = () => {
       const bodyR = bodyEl?.getBoundingClientRect();
       const g = root.querySelector('.popup-glass')?.getBoundingClientRect();
@@ -438,6 +441,14 @@ _ppWirePanelGrab(root) {
       this._ppPanelH = h;
       applyH(h);
     };
+    // A show's seasons on anything but a phone stand at their full height, with nothing to
+    // drag: the back button in them leads back
+    if (!this._isMob && panel.matches('.sn-is-section')) {
+      this._ppPanelUp = true; this._ppPanelDragH = null; this._ppPanelFold = null;
+      setH(upH());
+      panel.querySelectorAll(':scope > :is(.pp-grab, .sheet-chev)').forEach(el => el.remove());
+      return;
+    }
     // The rows a page holds follow the new height, once it has eased over
     const repage = h => {
       clearTimeout(this._ppChevT);
